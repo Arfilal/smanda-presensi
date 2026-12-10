@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\MappingWaliKelas;
 use App\Models\PengajuanIzin;
 use App\Models\Presensi;
@@ -40,9 +41,9 @@ class WaliKelasController extends Controller
         $siswaIds = $siswas->pluck('id');
 
         $totalSiswa = $siswas->count();
-        $hadirHariIni = Presensi::whereIn('siswa_id', $siswaIds)->whereDate('tgl_presensi', date('Y-m-d'))->where('status', 'hadir')->count();
+        $hadirHariIni = Presensi::whereIn('siswa_id', $siswaIds)->whereDate('tgl_presensi', now()->toDateString())->where('status', 'hadir')->count();
         $izinPending = PengajuanIzin::whereIn('siswa_id', $siswaIds)->whereIn('jenis_izin', ['izin', 'sakit'])->where('status_approval', 'Pending')->count();
-        $alpaHariIni = Presensi::whereIn('siswa_id', $siswaIds)->whereDate('tgl_presensi', date('Y-m-d'))->where('status', 'alpa')->count();
+        $alpaHariIni = Presensi::whereIn('siswa_id', $siswaIds)->whereDate('tgl_presensi', now()->toDateString())->where('status', 'alpa')->count();
 
         return view('portal.walikelas.dashboard', compact('kelas', 'totalSiswa', 'hadirHariIni', 'izinPending', 'alpaHariIni', 'siswas'));
     }
@@ -70,9 +71,27 @@ class WaliKelasController extends Controller
             'status_approval' => 'required|in:Disetujui,Ditolak',
         ]);
 
-        $izin = PengajuanIzin::findOrFail($id);
+        $izin = PengajuanIzin::with('siswa')->findOrFail($id);
+        $kelas = $this->getKelasBinaan();
+
+        if (! in_array($izin->jenis_izin, ['izin', 'sakit'], true)) {
+            abort(403, 'Pengajuan ini bukan kewenangan wali kelas.');
+        }
+
+        if ($kelas === null || $izin->siswa?->kelas !== $kelas) {
+            abort(403, 'Pengajuan ini bukan dari kelas binaan Anda.');
+        }
+
+        $statusLama = $izin->status_approval;
         $izin->update($validated);
         Presensi::sinkronkanPengajuan($izin->fresh());
+
+        AuditLog::catat('izin.approval', $izin, [
+            'status_lama' => $statusLama,
+            'status_baru' => $izin->status_approval,
+            'jenis_izin' => $izin->jenis_izin,
+            'siswa_id' => $izin->siswa_id,
+        ]);
 
         return back()->with('success', 'Status pengajuan izin/sakit berhasil diperbarui.');
     }
@@ -82,9 +101,89 @@ class WaliKelasController extends Controller
     {
         $kelas = $this->getKelasBinaan();
         $siswas = Siswa::with(['presensis' => function ($q) {
-            $q->whereDate('tgl_presensi', date('Y-m-d'));
+            $q->whereDate('tgl_presensi', now()->toDateString());
         }])->where('kelas', $kelas)->get();
 
         return view('portal.walikelas.rekap', compact('siswas', 'kelas'));
+    }
+
+    public function status()
+    {
+        $kelas = $this->getKelasBinaan();
+
+        if ($kelas === null) {
+            return response()->json([
+                'kelas' => null,
+                'totalSiswa' => 0,
+                'hadirHariIni' => 0,
+                'alpaHariIni' => 0,
+                'izinPending' => 0,
+                'siswas' => [],
+                'pengajuans' => [],
+            ]);
+        }
+
+        $siswas = Siswa::where('kelas', $kelas)->get();
+        $siswaIds = $siswas->pluck('id');
+
+        $presensiHariIni = Presensi::whereIn('siswa_id', $siswaIds)
+            ->whereDate('tgl_presensi', now()->toDateString())
+            ->get();
+
+        $hadirHariIni = $presensiHariIni->where('status', Presensi::STATUS_HADIR)->count();
+        $alpaHariIni = $presensiHariIni->where('status', Presensi::STATUS_ALPA)->count();
+
+        $izinPending = PengajuanIzin::whereIn('siswa_id', $siswaIds)
+            ->whereIn('jenis_izin', ['izin', 'sakit'])
+            ->where('status_approval', 'Pending')
+            ->count();
+
+        $presensiBySiswa = $presensiHariIni->groupBy('siswa_id');
+
+        $siswasPayload = $siswas->map(function (Siswa $siswa) use ($presensiBySiswa) {
+            $presensi = $presensiBySiswa->get($siswa->id)?->first();
+
+            return [
+                'id' => $siswa->id,
+                'nama_lengkap' => $siswa->nama_lengkap,
+                'nisn' => $siswa->nisn,
+                'jenis_kelamin' => $siswa->jenis_kelamin,
+                'no_hp' => $siswa->no_hp,
+                'status' => $presensi?->status,
+                'jam_masuk' => $presensi?->jam_masuk,
+                'jam_pulang' => $presensi?->jam_pulang,
+            ];
+        })->values()->all();
+
+        $pengajuans = PengajuanIzin::with('siswa')
+            ->whereIn('siswa_id', $siswaIds)
+            ->whereIn('jenis_izin', ['izin', 'sakit'])
+            ->latest()
+            ->get();
+
+        $pengajuansPayload = $pengajuans->map(function (PengajuanIzin $pengajuan) {
+            return [
+                'id' => $pengajuan->id,
+                'url' => route('walikelas.izin.update', $pengajuan->id),
+                'siswa_id' => $pengajuan->siswa_id,
+                'nama_lengkap' => $pengajuan->siswa?->nama_lengkap ?? '-',
+                'jenis_izin' => $pengajuan->jenis_izin,
+                'tgl_mulai' => $pengajuan->tgl_mulai,
+                'tgl_selesai' => $pengajuan->tgl_selesai,
+                'alasan' => $pengajuan->alasan,
+                'bukti_url' => $pengajuan->bukti_dokumen ? asset('storage/'.$pengajuan->bukti_dokumen) : null,
+                'status_approval' => $pengajuan->status_approval,
+            ];
+        })->values()->all();
+
+        return response()->json([
+            'kelas' => $kelas,
+            'totalSiswa' => $siswas->count(),
+            'hadirHariIni' => $hadirHariIni,
+            'alpaHariIni' => $alpaHariIni,
+            'izinPending' => $izinPending,
+            'siswas' => $siswasPayload,
+            'pengajuans' => $pengajuansPayload,
+        ]);
     }
 }

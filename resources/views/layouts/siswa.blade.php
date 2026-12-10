@@ -11,7 +11,7 @@
             background-color: #f4f6f9;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
-        /* Wrapper utama tanpa bayangan */
+        /* Wrapper utama: full-screen di HP, bingkai mengambang di desktop */
         .app-wrapper {
             max-width: 600px;
             margin: 0 auto;
@@ -19,6 +19,23 @@
             background-color: #ffffff;
             min-height: 100vh;
             overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        /* Area konten yang mengisi sisa tinggi wrapper */
+        .app-content {
+            flex: 1 1 auto;
+            padding: 1rem;
+            background-color: #f8f9fa;
+        }
+        /* Tampilan bingkai mobile mengambang khusus layar desktop */
+        @media (min-width: 768px) {
+            .app-wrapper {
+                min-height: calc(100vh - 48px);
+                margin: 24px auto;
+                border-radius: 16px;
+                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
+            }
         }
         /* Navbar Atas */
         .app-navbar {
@@ -118,7 +135,7 @@
         </div>
 
         <!-- Main Content Container -->
-        <div class="p-3 bg-light min-vh-100">
+        <div class="app-content">
             @if(session('success'))
                 <div class="alert alert-success alert-dismissible fade show small py-2" role="alert">
                     {{ session('success') }}

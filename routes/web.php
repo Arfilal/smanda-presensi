@@ -1,13 +1,12 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
-use App\Http\Controllers\OperatorController;
-use App\Http\Controllers\KesiswaanController;
-use App\Http\Controllers\WaliKelasController;
 use App\Http\Controllers\GuruMapelController;
+use App\Http\Controllers\KesiswaanController;
+use App\Http\Controllers\OperatorController;
 use App\Http\Controllers\SiswaController;
-
+use App\Http\Controllers\WaliKelasController;
+use Illuminate\Support\Facades\Route;
 
 // ======================================================
 // ROUTE TAMU / LOGIN
@@ -20,7 +19,6 @@ Route::post('/login', [AuthController::class, 'login'])
 
 Route::post('/logout', [AuthController::class, 'logout'])
     ->name('logout');
-
 
 // ======================================================
 // ROUTE YANG MEMBUTUHKAN LOGIN
@@ -41,6 +39,8 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/dashboard', [SiswaController::class, 'dashboard'])
                 ->name('dashboard');
 
+            Route::get('/status', [SiswaController::class, 'status'])
+                ->name('status');
 
             // ==================================================
             // 1. PRESENSI
@@ -50,8 +50,8 @@ Route::middleware(['auth'])->group(function () {
                 ->name('presensi');
 
             Route::post('/presensi/store', [SiswaController::class, 'storePresensi'])
+                ->middleware('throttle:presensi')
                 ->name('presensi.store');
-
 
             // ==================================================
             // 2. IZIN / SAKIT
@@ -61,8 +61,11 @@ Route::middleware(['auth'])->group(function () {
                 ->name('izin');
 
             Route::post('/izin/store', [SiswaController::class, 'storeIzin'])
+                ->middleware('throttle:izin')
                 ->name('izin.store');
 
+            Route::get('/izin/status', [SiswaController::class, 'statusPengajuan'])
+                ->name('izin.status');
 
             // ==================================================
             // 3. RIWAYAT
@@ -74,7 +77,6 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/riwayat/detail/{id}', [SiswaController::class, 'detailPresensi'])
                 ->name('riwayat.detail');
 
-
             // ==================================================
             // 4. PROFILE
             // ==================================================
@@ -85,7 +87,6 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/profile/update', [SiswaController::class, 'updateProfile'])
                 ->name('profile.update');
         });
-
 
     // ==================================================
     // PORTAL GURU MAPEL
@@ -100,7 +101,6 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/dashboard', [GuruMapelController::class, 'dashboard'])
                 ->name('dashboard');
 
-
             // ==================================================
             // 1. VERIFIKASI KBM
             // ==================================================
@@ -111,7 +111,6 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/verifikasi-kbm/store', [GuruMapelController::class, 'storeVerifikasiKbm'])
                 ->name('kbm.store');
         });
-
 
     // ==================================================
     // PORTAL WALI KELAS
@@ -126,7 +125,6 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/dashboard', [WaliKelasController::class, 'dashboard'])
                 ->name('dashboard');
 
-
             // ==================================================
             // 1. IZIN / SAKIT
             // ==================================================
@@ -137,15 +135,16 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/izin-sakit/{id}/update', [WaliKelasController::class, 'updateIzin'])
                 ->name('izin.update');
 
-
             // ==================================================
             // 2. REKAP KELAS
             // ==================================================
 
             Route::get('/rekap', [WaliKelasController::class, 'rekapKelas'])
                 ->name('rekap');
-        });
 
+            Route::get('/status', [WaliKelasController::class, 'status'])
+                ->name('status');
+        });
 
     // ==================================================
     // PORTAL KESISWAAN
@@ -160,7 +159,6 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/dashboard', [KesiswaanController::class, 'dashboard'])
                 ->name('dashboard');
 
-
             // ==================================================
             // 1. DISPEN / IZIN / SAKIT
             // ==================================================
@@ -171,15 +169,16 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/dispen/{id}/update', [KesiswaanController::class, 'updateDispen'])
                 ->name('dispen.update');
 
-
             // ==================================================
             // 2. MONITORING
             // ==================================================
 
             Route::get('/monitoring', [KesiswaanController::class, 'monitoring'])
                 ->name('monitoring');
-        });
 
+            Route::get('/status', [KesiswaanController::class, 'status'])
+                ->name('status');
+        });
 
     // ==================================================
     // PORTAL OPERATOR / ADMIN
@@ -194,7 +193,6 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/dashboard', [OperatorController::class, 'dashboard'])
                 ->name('dashboard');
 
-
             // ==================================================
             // 1. MANAJEMEN USERS
             // ==================================================
@@ -205,14 +203,12 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/users', [OperatorController::class, 'storeUser'])
                 ->name('users.store');
 
-
             // ==================================================
             // 2. DATA SISWA
             // ==================================================
 
             Route::get('/siswa', [OperatorController::class, 'siswa'])
                 ->name('siswa');
-
 
             // ==================================================
             // 3. MAPPING GURU
@@ -224,7 +220,6 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/mapping-guru', [OperatorController::class, 'storeMappingGuru'])
                 ->name('mapping.guru.store');
 
-
             // ==================================================
             // 4. MAPPING WALI KELAS
             // ==================================================
@@ -234,7 +229,6 @@ Route::middleware(['auth'])->group(function () {
 
             Route::post('/mapping-wali', [OperatorController::class, 'storeMappingWali'])
                 ->name('mapping.wali.store');
-
 
             // ==================================================
             // 5. JADWAL
@@ -246,7 +240,6 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/jadwal', [OperatorController::class, 'storeJadwal'])
                 ->name('jadwal.store');
 
-
             // ==================================================
             // 6. HARI LIBUR
             // ==================================================
@@ -256,5 +249,12 @@ Route::middleware(['auth'])->group(function () {
 
             Route::post('/hari-libur', [OperatorController::class, 'storeHariLibur'])
                 ->name('libur.store');
+
+            // ==================================================
+            // AUDIT LOG
+            // ==================================================
+
+            Route::get('/audit-log', [OperatorController::class, 'auditLog'])
+                ->name('audit');
         });
 });

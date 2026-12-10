@@ -18,6 +18,8 @@ class Siswa extends Model
         'kelas',
         'jenis_kelamin',
         'no_hp',
+        'alamat',
+        'foto',
     ];
 
     public function user()

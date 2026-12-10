@@ -29,7 +29,7 @@
         <div>
             <div class="d-flex align-items-center gap-2 mb-1">
                 <strong class="text-dark">{{ $r->tgl_presensi }}</strong>
-                <span class="badge bg-success" style="font-size: 9px;">{{ strtoupper($r->status) }}</span>
+                <span class="badge {{ $r->badgeClass() }}" style="font-size: 9px;">{{ strtoupper($r->labelStatus()) }}</span>
             </div>
             <div class="text-muted" style="font-size: 11px;">
                 Masuk: {{ $r->jam_masuk ?? '-' }} | Pulang: {{ $r->jam_pulang ?? '-' }}

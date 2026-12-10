@@ -8,7 +8,7 @@
             <h6 class="fw-bold text-dark mb-0">{{ $siswa->nama_lengkap ?? '-' }}</h6>
             <small class="text-primary" style="font-size: 10px;">Kelas: {{ $siswa->kelas ?? '-' }}</small>
         </div>
-        <span class="badge bg-success px-3 py-2" style="font-size: 11px;">{{ strtoupper($presensi->status) }}</span>
+        <span class="badge {{ $presensi->badgeClass() }} px-3 py-2" style="font-size: 11px;">{{ strtoupper($presensi->labelStatus()) }}</span>
     </div>
 </div>
 

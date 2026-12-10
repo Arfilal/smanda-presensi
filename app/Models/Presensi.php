@@ -49,6 +49,18 @@ class Presensi extends Model
         return $this->belongsTo(Siswa::class, 'siswa_id');
     }
 
+    public function badgeClass(): string
+    {
+        return match ($this->status) {
+            self::STATUS_HADIR => 'bg-success',
+            self::STATUS_TERLAMBAT => 'bg-warning text-dark',
+            self::STATUS_SAKIT, self::STATUS_IZIN, self::STATUS_DISPEN => 'bg-info text-dark',
+            self::STATUS_PULANG_CEPAT => 'bg-secondary',
+            self::STATUS_ALPA => 'bg-danger',
+            default => 'bg-secondary',
+        };
+    }
+
     public static function jadwalPresensi(CarbonInterface $tanggal): array
     {
         $tanggalString = $tanggal->toDateString();
@@ -77,6 +89,32 @@ class Presensi extends Model
     public static function waktuPresensi(CarbonInterface $tanggal, string $jam): Carbon
     {
         return Carbon::createFromFormat('Y-m-d H:i', $tanggal->toDateString().' '.$jam);
+    }
+
+    public static function batasTerlambat(CarbonInterface $tanggal, array $jadwal): Carbon
+    {
+        return self::waktuPresensi($tanggal, $jadwal['jam_masuk'])
+            ->addMinutes((int) config('presensi.toleransi_terlambat'));
+    }
+
+    public static function batasPulangCepat(CarbonInterface $tanggal, array $jadwal): Carbon
+    {
+        return self::waktuPresensi($tanggal, $jadwal['jam_pulang'])
+            ->subMinutes((int) config('presensi.toleransi_pulang_cepat'));
+    }
+
+    public function labelStatus(): string
+    {
+        return match ($this->status) {
+            self::STATUS_HADIR => 'Hadir',
+            self::STATUS_TERLAMBAT => 'Terlambat',
+            self::STATUS_PULANG_CEPAT => 'Pulang Cepat',
+            self::STATUS_SAKIT => 'Sakit',
+            self::STATUS_IZIN => 'Izin',
+            self::STATUS_DISPEN => 'Dispen',
+            self::STATUS_ALPA => 'Alpa',
+            default => ucfirst($this->status),
+        };
     }
 
     public static function presensiTanggal(Siswa $siswa, CarbonInterface $tanggal): ?Presensi
@@ -122,11 +160,13 @@ class Presensi extends Model
         }
 
         if ($sudahPulang) {
+            $pulangCepat = $presensi->status === self::STATUS_PULANG_CEPAT;
+
             return [
                 'jadwal' => $jadwal,
                 'presensi' => $presensi,
                 'sesi' => 'selesai',
-                'status_teks' => 'Sudah Presensi Pulang ('.$presensi->jam_pulang.')',
+                'status_teks' => ($pulangCepat ? 'Pulang Cepat' : 'Sudah Presensi Pulang').' ('.$presensi->jam_pulang.')',
                 'teks_tombol' => 'Presensi Selesai',
             ];
         }
@@ -183,11 +223,13 @@ class Presensi extends Model
         }
 
         if ($presensi === null) {
-            return self::create([
-                'siswa_id' => $siswa->id,
-                'tgl_presensi' => $sekarang->toDateString(),
-                'status' => self::STATUS_ALPA,
-            ]);
+            return self::firstOrCreate(
+                [
+                    'siswa_id' => $siswa->id,
+                    'tgl_presensi' => $sekarang->toDateString(),
+                ],
+                ['status' => self::STATUS_ALPA],
+            );
         }
 
         return $presensi;
@@ -216,17 +258,13 @@ class Presensi extends Model
                 continue;
             }
 
-            $presensi = self::presensiTanggal($siswa, $tanggal);
-
-            if ($presensi === null) {
-                self::create([
+            $presensi = self::firstOrCreate(
+                [
                     'siswa_id' => $siswa->id,
                     'tgl_presensi' => $tanggal->toDateString(),
-                    'status' => $statusIzin,
-                ]);
-
-                continue;
-            }
+                ],
+                ['status' => $statusIzin],
+            );
 
             if (self::sudahPresensiMasuk($presensi) || $presensi->status === $statusIzin) {
                 continue;
@@ -285,11 +323,13 @@ class Presensi extends Model
                 continue;
             }
 
-            self::create([
-                'siswa_id' => $siswa->id,
-                'tgl_presensi' => $tanggalString,
-                'status' => self::STATUS_ALPA,
-            ]);
+            self::firstOrCreate(
+                [
+                    'siswa_id' => $siswa->id,
+                    'tgl_presensi' => $tanggalString,
+                ],
+                ['status' => self::STATUS_ALPA],
+            );
         }
     }
 
@@ -310,6 +350,7 @@ class Presensi extends Model
         return [
             'totalHadir' => $statusPresensi->get(self::STATUS_HADIR, 0),
             'totalTerlambat' => $statusPresensi->get(self::STATUS_TERLAMBAT, 0),
+            'totalPulangCepat' => $statusPresensi->get(self::STATUS_PULANG_CEPAT, 0),
             'totalDispen' => $jenisIzin->get('dispen', 0),
             'totalSakit' => $jenisIzin->get('sakit', 0),
             'totalIzin' => $jenisIzin->get('izin', 0),

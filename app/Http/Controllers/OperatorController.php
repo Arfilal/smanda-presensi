@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\User;
-use App\Models\Siswa;
+use App\Models\AuditLog;
+use App\Models\HariLibur;
 use App\Models\MappingGuru;
 use App\Models\MappingWaliKelas;
 use App\Models\PengaturanJam;
-use App\Models\HariLibur;
+use App\Models\Siswa;
+use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
 class OperatorController extends Controller
@@ -29,6 +30,7 @@ class OperatorController extends Controller
     public function users()
     {
         $users = User::all();
+
         return view('portal.operator.users', compact('users'));
     }
 
@@ -55,6 +57,7 @@ class OperatorController extends Controller
     public function siswa()
     {
         $siswas = Siswa::with('user')->get();
+
         return view('portal.operator.siswa', compact('siswas'));
     }
 
@@ -63,6 +66,7 @@ class OperatorController extends Controller
     {
         $gurus = User::where('role', 'guru_mapel')->get();
         $mappings = MappingGuru::with('user')->get();
+
         return view('portal.operator.mapping_guru', compact('gurus', 'mappings'));
     }
 
@@ -74,6 +78,7 @@ class OperatorController extends Controller
         ]);
 
         MappingGuru::create($request->all());
+
         return back()->with('success', 'Relasi Guru Mapel berhasil ditambahkan.');
     }
 
@@ -82,6 +87,7 @@ class OperatorController extends Controller
     {
         $walikelas = User::where('role', 'wali_kelas')->get();
         $mappings = MappingWaliKelas::with('user')->get();
+
         return view('portal.operator.mapping_wali', compact('walikelas', 'mappings'));
     }
 
@@ -93,6 +99,7 @@ class OperatorController extends Controller
         ]);
 
         MappingWaliKelas::create($request->all());
+
         return back()->with('success', 'Relasi Wali Kelas berhasil ditambahkan.');
     }
 
@@ -100,6 +107,7 @@ class OperatorController extends Controller
     public function jadwal()
     {
         $jadwals = PengaturanJam::all();
+
         return view('portal.operator.jadwal', compact('jadwals'));
     }
 
@@ -113,6 +121,7 @@ class OperatorController extends Controller
         ]);
 
         PengaturanJam::create($request->all());
+
         return back()->with('success', 'Jadwal khusus berhasil disimpan.');
     }
 
@@ -120,6 +129,7 @@ class OperatorController extends Controller
     public function hariLibur()
     {
         $liburs = HariLibur::all();
+
         return view('portal.operator.hari_libur', compact('liburs'));
     }
 
@@ -131,6 +141,14 @@ class OperatorController extends Controller
         ]);
 
         HariLibur::create($request->all());
+
         return back()->with('success', 'Hari libur berhasil ditambahkan.');
+    }
+
+    public function auditLog()
+    {
+        $logs = AuditLog::with('user')->latest()->take(100)->get();
+
+        return view('portal.operator.audit_log', compact('logs'));
     }
 }

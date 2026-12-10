@@ -15,6 +15,8 @@ class SiswaPresensiDashboardTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
+    private const FOTO_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
     public function test_menampilkan_alpa_terbaru_setelah_jam_pulang_tanpa_presensi(): void
     {
         $this->travelTo('2026-11-23 16:01:00');
@@ -188,6 +190,52 @@ class SiswaPresensiDashboardTest extends TestCase
         ]);
     }
 
+    public function test_pulang_sebelum_batas_ditandai_pulang_cepat(): void
+    {
+        Storage::fake('public');
+        $this->travelTo('2026-11-23 06:00:00');
+        [$user, $siswa] = $this->buatSiswa();
+        $this->actingAs($user)->post(route('siswa.presensi.store'), $this->dataPresensi('masuk'));
+
+        $this->travelTo('2026-11-23 15:00:00');
+        $this->actingAs($user)->post(route('siswa.presensi.store'), $this->dataPresensi('pulang'))
+            ->assertSessionHas('success', 'Presensi pulang berhasil direkam.');
+
+        $this->assertDatabaseHas('presensis', [
+            'siswa_id' => $siswa->id,
+            'tgl_presensi' => '2026-11-23',
+            'jam_pulang' => '15:00:00',
+            'status' => 'pulang_cepat',
+        ]);
+
+        $this->actingAs($user)->get(route('siswa.dashboard'))
+            ->assertOk()
+            ->assertViewHas('totalPulangCepat', 1)
+            ->assertViewHas('teksStatusPresensi', 'Pulang Cepat (15:00:00)');
+    }
+
+    public function test_pulang_dalam_toleransi_tetap_dihitung_hadir(): void
+    {
+        Storage::fake('public');
+        $this->travelTo('2026-11-23 06:00:00');
+        [$user, $siswa] = $this->buatSiswa();
+        $this->actingAs($user)->post(route('siswa.presensi.store'), $this->dataPresensi('masuk'));
+
+        $this->travelTo('2026-11-23 15:50:00');
+        $this->actingAs($user)->post(route('siswa.presensi.store'), $this->dataPresensi('pulang'));
+
+        $this->assertDatabaseHas('presensis', [
+            'siswa_id' => $siswa->id,
+            'tgl_presensi' => '2026-11-23',
+            'status' => 'hadir',
+        ]);
+        $this->assertDatabaseMissing('presensis', [
+            'siswa_id' => $siswa->id,
+            'tgl_presensi' => '2026-11-23',
+            'status' => 'pulang_cepat',
+        ]);
+    }
+
     public function test_menolak_presensi_di_luar_jam_yang_diatur(): void
     {
         Storage::fake('public');
@@ -244,6 +292,40 @@ class SiswaPresensiDashboardTest extends TestCase
         }
     }
 
+    public function test_presensi_pukul_07_00_masih_dihitung_hadir(): void
+    {
+        Storage::fake('public');
+        $this->travelTo('2026-11-23 07:00:00');
+        [$user, $siswa] = $this->buatSiswa();
+
+        $this->actingAs($user)->post(route('siswa.presensi.store'), $this->dataPresensi('masuk'))
+            ->assertRedirect(route('siswa.dashboard'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('presensis', [
+            'siswa_id' => $siswa->id,
+            'tgl_presensi' => '2026-11-23',
+            'status' => 'hadir',
+        ]);
+    }
+
+    public function test_presensi_setelah_07_15_dihitung_terlambat(): void
+    {
+        Storage::fake('public');
+        $this->travelTo('2026-11-23 07:16:00');
+        [$user, $siswa] = $this->buatSiswa();
+
+        $this->actingAs($user)->post(route('siswa.presensi.store'), $this->dataPresensi('masuk'))
+            ->assertRedirect(route('siswa.dashboard'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('presensis', [
+            'siswa_id' => $siswa->id,
+            'tgl_presensi' => '2026-11-23',
+            'status' => 'terlambat',
+        ]);
+    }
+
     private function buatSiswa(string $kelas = 'X-1'): array
     {
         $user = User::create([
@@ -268,10 +350,10 @@ class SiswaPresensiDashboardTest extends TestCase
     private function dataPresensi(string $tipe): array
     {
         return [
-            'lokasi_lat' => '-7.73',
-            'lokasi_long' => '109.00',
+            'lokasi_lat' => (string) config('presensi.sekolah_lat'),
+            'lokasi_long' => (string) config('presensi.sekolah_long'),
             'tipe' => $tipe,
-            'image' => 'data:image/png;base64,'.base64_encode('gambar-uji'),
+            'image' => 'data:image/png;base64,'.self::FOTO_PNG,
             'device_time' => '06:30:00',
         ];
     }

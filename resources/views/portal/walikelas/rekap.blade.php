@@ -19,7 +19,7 @@
                     <th>STATUS KEHADIRAN</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody id="rekapTableBody">
                 @forelse($siswas as $s)
                 @php $presensiHariIni = $s->presensis->first(); @endphp
                 <tr>
@@ -33,6 +33,8 @@
                                 <span class="badge bg-success px-2 py-1">Hadir</span>
                             @elseif($presensiHariIni->status == 'terlambat')
                                 <span class="badge bg-warning text-dark px-2 py-1">Terlambat</span>
+                            @elseif($presensiHariIni->status == 'pulang_cepat')
+                                <span class="badge bg-secondary px-2 py-1">Pulang Cepat</span>
                             @else
                                 <span class="badge bg-danger px-2 py-1">{{ ucfirst($presensiHariIni->status) }}</span>
                             @endif
@@ -50,4 +52,89 @@
         </table>
     </div>
 </div>
+
+<script>
+(function () {
+    const statusUrl = @json(route('walikelas.status'));
+    const rekapTableBody = document.getElementById('rekapTableBody');
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, function (char) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char];
+        });
+    }
+
+    function renderStatusCell(s) {
+        if (!s || !s.status) {
+            return '<span class="badge bg-secondary px-2 py-1">Belum Absen / Alpa</span>';
+        }
+        if (s.status === 'hadir') {
+            return '<span class="badge bg-success px-2 py-1">Hadir</span>';
+        }
+        if (s.status === 'terlambat') {
+            return '<span class="badge bg-warning text-dark px-2 py-1">Terlambat</span>';
+        }
+        if (s.status === 'pulang_cepat') {
+            return '<span class="badge bg-secondary px-2 py-1">Pulang Cepat</span>';
+        }
+
+        return '<span class="badge bg-danger px-2 py-1">' + escapeHtml(s.status.charAt(0).toUpperCase() + s.status.slice(1)) + '</span>';
+    }
+
+    function renderRekapRow(s) {
+        return '<tr>' +
+            '<td><strong>' + escapeHtml(s.nama_lengkap) + '</strong></td>' +
+            '<td>' + escapeHtml(s.nisn) + '</td>' +
+            '<td>' + escapeHtml(s.jam_masuk ?? '-') + '</td>' +
+            '<td>' + escapeHtml(s.jam_pulang ?? '-') + '</td>' +
+            '<td>' + renderStatusCell(s) + '</td>' +
+            '</tr>';
+    }
+
+    function renderRekapRows(siswas) {
+        if (!siswas || siswas.length === 0) {
+            return '<tr><td colspan="5" class="text-center text-muted py-3">Belum ada data siswa.</td></tr>';
+        }
+
+        return siswas.map(renderRekapRow).join('');
+    }
+
+    async function muatStatus() {
+        try {
+            const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+            if (!res.ok) return;
+
+            const data = await res.json();
+
+            if (rekapTableBody) { rekapTableBody.innerHTML = renderRekapRows(data.siswas); }
+        } catch (e) {
+            return;
+        }
+    }
+
+    let timer = null;
+
+    function mulai() {
+        if (timer !== null) return;
+        muatStatus();
+        timer = setInterval(muatStatus, 30000);
+    }
+
+    function hentikan() {
+        if (timer === null) return;
+        clearInterval(timer);
+        timer = null;
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+            hentikan();
+        } else {
+            mulai();
+        }
+    });
+
+    mulai();
+})();
+</script>
 @endsection
