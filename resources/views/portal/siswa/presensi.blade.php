@@ -32,7 +32,7 @@
 <!-- 1. Verifikasi Geofencing -->
 <div class="card card-custom p-3 bg-white mb-3 text-center">
     <small class="text-muted fw-bold" style="font-size: 10px;">1. VERIFIKASI GEOFENCING RADIUS</small>
-    <div class="p-2 bg-light rounded-3 my-2 text-primary small fw-semibold">
+    <div class="p-2 bg-light rounded-3 my-2 text-primary small fw-semibold" id="gpsPanel">
         <i class="fa-solid fa-location-crosshairs fa-spin me-1"></i> <span id="gpsStatus">Mencari Lokasi GPS...</span>
     </div>
     <small class="text-muted" style="font-size: 10px;" id="gpsDistance">Radius maksimal: {{ config('presensi.radius_meter') }} m dari titik sekolah.</small>
@@ -42,8 +42,8 @@
 <div class="card card-custom p-3 bg-white mb-3 text-center">
     <small class="text-muted fw-bold mb-2 d-block" style="font-size: 10px;">2. AMBIL SWAFOTO WAJAH (SELFIE)</small>
 
-    <div class="position-relative mx-auto rounded-3 overflow-hidden bg-dark shadow-sm" style="width: 100%; height: 220px;">
-        <video id="video" width="100%" height="220px" autoplay playsinline style="object-fit: cover;"></video>
+    <div class="position-relative mx-auto overflow-hidden bg-dark shadow-sm" style="width: min(300px, 100%); aspect-ratio: 1 / 1; border-radius: 50%;">
+        <video id="video" width="100%" height="100%" autoplay playsinline style="object-fit: cover;"></video>
         <canvas id="canvas" style="display:none;"></canvas>
     </div>
 
@@ -71,7 +71,7 @@
     <div class="alert alert-warning small py-2 d-none" id="formNotice" role="alert"></div>
 
     <button type="submit" class="btn btn-primary w-100 fw-semibold py-2 rounded-pill shadow-sm" style="background-color: #1b3167; font-size: 13px;" id="btnKirim" disabled>
-        {{ $sesiPresensi === 'pulang' ? 'Kirim Presensi Pulang' : 'Kirim Data Presensi' }}
+        {{ $sesiPresensi === 'pulang' ? 'Kirim Presensi Pulang' : 'Kirim Data Absensi' }}
     </button>
 </form>
 
@@ -97,6 +97,7 @@
     const liveClock = document.getElementById('liveClock');
     const liveDate = document.getElementById('liveDate');
     const gpsStatus = document.getElementById('gpsStatus');
+    const gpsPanel = document.getElementById('gpsPanel');
     const gpsDistance = document.getElementById('gpsDistance');
     const btnKirim = document.getElementById('btnKirim');
     const formNotice = document.getElementById('formNotice');
@@ -221,9 +222,11 @@
             gpsDistance.textContent = 'Jarak Anda: ' + Math.round(jarak) + ' m dari titik sekolah (radius ' + konfigurasi.radius + ' m).';
 
             if (dalamRadius) {
-                gpsStatus.textContent = 'Lokasi terverifikasi di dalam radius sekolah.';
+                gpsStatus.textContent = 'ANDA BERADA DI DALAM RADIUS';
+                gpsPanel.className = 'p-2 rounded-3 my-2 small fw-semibold bg-success text-white';
             } else {
-                gpsStatus.textContent = 'Lokasi terdeteksi di luar radius sekolah.';
+                gpsStatus.textContent = 'ANDA DI LUAR RADIUS SEKOLAH';
+                gpsPanel.className = 'p-2 rounded-3 my-2 small fw-semibold bg-danger text-white';
             }
 
             perbaruiTombol();

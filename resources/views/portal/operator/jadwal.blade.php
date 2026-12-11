@@ -44,7 +44,7 @@
                     <th>KETERANGAN</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody id="jadwalTableBody">
                 @forelse($jadwals as $j)
                 <tr>
                     <td><strong>{{ $j->tanggal }}</strong></td>
@@ -61,4 +61,71 @@
         </table>
     </div>
 </div>
+
+<script>
+(function () {
+    const statusUrl = @json(route('operator.status'));
+    const jadwalTableBody = document.getElementById('jadwalTableBody');
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, function (char) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char];
+        });
+    }
+
+    function renderJadwalRow(j) {
+        return '<tr>' +
+            '<td><strong>' + escapeHtml(j.tanggal) + '</strong></td>' +
+            '<td>' + escapeHtml(j.jam_masuk) + '</td>' +
+            '<td>' + escapeHtml(j.jam_pulang) + '</td>' +
+            '<td>' + escapeHtml(j.keterangan ?? '') + '</td>' +
+            '</tr>';
+    }
+
+    function renderJadwalRows(jadwals) {
+        if (!jadwals || jadwals.length === 0) {
+            return '<tr><td colspan="4" class="text-center text-muted py-3">Belum ada jadwal khusus yang diatur.</td></tr>';
+        }
+
+        return jadwals.map(renderJadwalRow).join('');
+    }
+
+    async function muatStatus() {
+        try {
+            const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+            if (!res.ok) return;
+
+            const data = await res.json();
+
+            if (jadwalTableBody) { jadwalTableBody.innerHTML = renderJadwalRows(data.jadwals); }
+        } catch (e) {
+            return;
+        }
+    }
+
+    let timer = null;
+
+    function mulai() {
+        if (timer !== null) return;
+        muatStatus();
+        timer = setInterval(muatStatus, 30000);
+    }
+
+    function hentikan() {
+        if (timer === null) return;
+        clearInterval(timer);
+        timer = null;
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+            hentikan();
+        } else {
+            mulai();
+        }
+    });
+
+    mulai();
+})();
+</script>
 @endsection

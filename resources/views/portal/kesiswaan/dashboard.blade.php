@@ -1,9 +1,17 @@
 @extends('layouts.kesiswaan')
 @section('title', 'Dashboard Kesiswaan')
 @section('content')
-<div class="mb-4">
-    <h3 class="fw-bold text-dark">Dashboard Kesiswaan</h3>
-    <p class="text-muted small">Monitor kehadiran harian siswa dan validasi pengajuan dispensasi sekolah secara terpusat.</p>
+<div class="d-flex justify-content-between align-items-start mb-4">
+    <div>
+        <h3 class="fw-bold text-dark">Dashboard Kesiswaan</h3>
+        <p class="text-muted small mb-0">Monitor kehadiran harian siswa dan validasi pengajuan dispensasi sekolah secara terpusat.</p>
+    </div>
+    <form action="{{ route('kesiswaan.dashboard') }}" method="GET" class="d-flex gap-2 align-items-end">
+        <div>
+            <label class="form-label small fw-semibold text-muted mb-1" for="pilihTanggal">Pilih Tanggal</label>
+            <input type="date" id="pilihTanggal" name="tanggal" value="{{ $tanggal }}" class="form-control form-control-sm" onchange="this.form.submit()">
+        </div>
+    </form>
 </div>
 
 <div class="row g-3 mb-4">
@@ -31,6 +39,11 @@
             <h3 class="fw-bold text-danger mt-1" id="totalAlpha">{{ $totalAlpha }} <span class="fs-6 text-muted fw-normal">siswa</span></h3>
         </div>
     </div>
+</div>
+
+<div class="card card-stat p-4 bg-white mb-4">
+    <h5 class="fw-bold mb-3">Attendance Trend (Weekly)</h5>
+    <canvas id="grafikTren" height="120"></canvas>
 </div>
 
 <div class="card card-stat p-4 bg-white">
@@ -73,9 +86,45 @@
     </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 (function () {
     const statusUrl = @json(route('kesiswaan.status'));
+    const trenAwal = @json($tren ?? []);
+    let trenChart = null;
+
+    function gambarTren(rows) {
+        const canvas = document.getElementById('grafikTren');
+        if (!window.Chart || !canvas) return;
+
+        const labels = (rows || []).map(function (r) { return r.label; });
+        const seri = function (key) { return (rows || []).map(function (r) { return r[key] ?? 0; }); };
+
+        if (trenChart) {
+            trenChart.data.labels = labels;
+            trenChart.data.datasets[0].data = seri('hadir');
+            trenChart.data.datasets[1].data = seri('alpa');
+            trenChart.update();
+            return;
+        }
+
+        trenChart = new Chart(canvas, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    { label: 'Hadir', data: seri('hadir'), backgroundColor: '#198754' },
+                    { label: 'Alpa', data: seri('alpa'), backgroundColor: '#dc3545' },
+                ],
+            },
+            options: {
+                responsive: true,
+                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+            },
+        });
+    }
+
+    gambarTren(trenAwal);
     const totalSiswaEl = document.getElementById('totalSiswa');
     const totalHadirHariIniEl = document.getElementById('totalHadirHariIni');
     const totalDispenPendingEl = document.getElementById('totalDispenPending');
@@ -119,7 +168,9 @@
 
     async function muatStatus() {
         try {
-            const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+            const tanggalDipilih = document.getElementById('pilihTanggal')?.value ?? '';
+            const url = tanggalDipilih ? statusUrl + '?tanggal=' + encodeURIComponent(tanggalDipilih) : statusUrl;
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
             if (!res.ok) return;
 
             const data = await res.json();
@@ -129,6 +180,7 @@
             if (totalDispenPendingEl) { totalDispenPendingEl.textContent = data.totalDispenPending; }
             if (totalAlphaEl) { totalAlphaEl.textContent = data.totalAlpha; }
             if (recentDispenTableBody) { recentDispenTableBody.innerHTML = renderRecentDispenRows(data.recentDispen); }
+            gambarTren(data.tren_mingguan);
         } catch (e) {
             return;
         }

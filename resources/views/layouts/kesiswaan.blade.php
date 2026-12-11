@@ -29,6 +29,7 @@
                 <a href="{{ route('kesiswaan.dashboard') }}" class="nav-link {{ request()->routeIs('kesiswaan.dashboard') ? 'active' : '' }}"><i class="fa-solid fa-house"></i> Dashboard</a>
                 <a href="{{ route('kesiswaan.dispen') }}" class="nav-link {{ request()->routeIs('kesiswaan.dispen*') ? 'active' : '' }}"><i class="fa-solid fa-file-signature"></i> Approval Dispensasi</a>
                 <a href="{{ route('kesiswaan.monitoring') }}" class="nav-link {{ request()->routeIs('kesiswaan.monitoring*') ? 'active' : '' }}"><i class="fa-solid fa-chart-line"></i> Monitoring & Rekap</a>
+                <a href="{{ route('kesiswaan.rekap') }}" class="nav-link {{ request()->routeIs('kesiswaan.rekap*') ? 'active' : '' }}"><i class="fa-solid fa-table-list"></i> Rekap Global</a>
             </div>
         </div>
 

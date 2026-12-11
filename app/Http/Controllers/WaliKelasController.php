@@ -7,6 +7,8 @@ use App\Models\MappingWaliKelas;
 use App\Models\PengajuanIzin;
 use App\Models\Presensi;
 use App\Models\Siswa;
+use App\Support\AbsensiExcel;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -21,9 +23,10 @@ class WaliKelasController extends Controller
     }
 
     // 1. Dashboard Wali Kelas
-    public function dashboard()
+    public function dashboard(Request $request)
     {
         $kelas = $this->getKelasBinaan();
+        $periodeAktif = $this->periodeAktif($request);
 
         // Jika belum dimapping ke kelas manapun, berikan nilai default kosong
         if (! $kelas) {
@@ -31,28 +34,52 @@ class WaliKelasController extends Controller
                 'kelas' => 'Belum Dimapping',
                 'totalSiswa' => 0,
                 'hadirHariIni' => 0,
+                'terlambatHariIni' => 0,
+                'dispenHariIni' => 0,
+                'izinHariIni' => 0,
+                'sakitHariIni' => 0,
                 'izinPending' => 0,
                 'alpaHariIni' => 0,
+                'periodeAktif' => $periodeAktif,
+                'labelPeriode' => $this->labelPeriode($periodeAktif),
+                'grafik' => [],
                 'siswas' => collect(),
             ]);
         }
 
-        $siswas = Siswa::where('kelas', $kelas)->get();
+        [$awalPeriode, $akhirPeriode] = $this->rentangPeriode($periodeAktif);
+
+        $siswas = Siswa::where('kelas', $kelas)->aktif()->get();
         $siswaIds = $siswas->pluck('id');
 
         $totalSiswa = $siswas->count();
-        $hadirHariIni = Presensi::whereIn('siswa_id', $siswaIds)->whereDate('tgl_presensi', now()->toDateString())->where('status', 'hadir')->count();
+        $presensiPeriode = Presensi::whereIn('siswa_id', $siswaIds)
+            ->whereBetween('tgl_presensi', [$awalPeriode->toDateString(), $akhirPeriode->toDateString()])
+            ->get();
+        $hadirHariIni = $presensiPeriode->where('status', Presensi::STATUS_HADIR)->count() + $presensiPeriode->where('status', Presensi::STATUS_PULANG_CEPAT)->count();
+        $terlambatHariIni = $presensiPeriode->where('status', Presensi::STATUS_TERLAMBAT)->count();
+        $dispenHariIni = $presensiPeriode->where('status', Presensi::STATUS_DISPEN)->count();
+        $izinHariIni = $presensiPeriode->where('status', Presensi::STATUS_IZIN)->count();
+        $sakitHariIni = $presensiPeriode->where('status', Presensi::STATUS_SAKIT)->count();
         $izinPending = PengajuanIzin::whereIn('siswa_id', $siswaIds)->whereIn('jenis_izin', ['izin', 'sakit'])->where('status_approval', 'Pending')->count();
-        $alpaHariIni = Presensi::whereIn('siswa_id', $siswaIds)->whereDate('tgl_presensi', now()->toDateString())->where('status', 'alpa')->count();
+        $alpaHariIni = $presensiPeriode->where('status', Presensi::STATUS_ALPA)->count();
+        $grafik = $this->grafikHarian($presensiPeriode, $awalPeriode, $akhirPeriode);
 
-        return view('portal.walikelas.dashboard', compact('kelas', 'totalSiswa', 'hadirHariIni', 'izinPending', 'alpaHariIni', 'siswas'));
+        $siswas->each(function (Siswa $siswa) {
+            $persentase = $this->persentaseKehadiran($siswa);
+            $siswa->persentase_kehadiran = $persentase === null ? '-' : number_format($persentase, 1).'%';
+        });
+
+        $labelPeriode = $this->labelPeriode($periodeAktif);
+
+        return view('portal.walikelas.dashboard', compact('kelas', 'totalSiswa', 'hadirHariIni', 'terlambatHariIni', 'dispenHariIni', 'izinHariIni', 'sakitHariIni', 'izinPending', 'alpaHariIni', 'siswas', 'periodeAktif', 'labelPeriode', 'grafik'));
     }
 
     // 2. Menu Approval Izin / Sakit
     public function izinSakit()
     {
         $kelas = $this->getKelasBinaan();
-        $siswaIds = Siswa::where('kelas', $kelas)->pluck('id');
+        $siswaIds = Siswa::where('kelas', $kelas)->aktif()->pluck('id');
 
         // Wali kelas memvalidasi jenis izin 'izin' atau 'sakit' dari kelas binaannya
         $pengajuans = PengajuanIzin::with('siswa')
@@ -97,41 +124,124 @@ class WaliKelasController extends Controller
     }
 
     // 3. Menu Rekap Absen Kelas Binaan
-    public function rekapKelas()
+    public function rekapKelas(Request $request)
     {
         $kelas = $this->getKelasBinaan();
-        $siswas = Siswa::with(['presensis' => function ($q) {
-            $q->whereDate('tgl_presensi', now()->toDateString());
-        }])->where('kelas', $kelas)->get();
+        $bulan = AbsensiExcel::bulanDariRequest($request);
+        $awalBulan = $bulan->copy()->startOfMonth();
+        $akhirBulan = $bulan->copy()->endOfMonth();
 
-        return view('portal.walikelas.rekap', compact('siswas', 'kelas'));
+        $siswas = Siswa::with(['presensis' => function ($q) use ($awalBulan, $akhirBulan) {
+            $q->whereBetween('tgl_presensi', [$awalBulan->toDateString(), $akhirBulan->toDateString()]);
+        }])->where('kelas', $kelas)->aktif()->get();
+
+        $rekapRows = $siswas->map(function (Siswa $siswa) use ($bulan) {
+            $counts = $siswa->presensis->countBy('status');
+            $persentase = $this->persentaseKehadiranBulan($siswa, $bulan);
+
+            return [
+                'siswa' => $siswa,
+                'hadir' => $counts->get(Presensi::STATUS_HADIR, 0) + $counts->get(Presensi::STATUS_PULANG_CEPAT, 0),
+                'terlambat' => $counts->get(Presensi::STATUS_TERLAMBAT, 0),
+                'dispen' => $counts->get(Presensi::STATUS_DISPEN, 0),
+                'izin' => $counts->get(Presensi::STATUS_IZIN, 0),
+                'sakit' => $counts->get(Presensi::STATUS_SAKIT, 0),
+                'alpa' => $counts->get(Presensi::STATUS_ALPA, 0),
+                'persentase' => $persentase === null ? '-' : number_format($persentase, 1).'%',
+            ];
+        })->values();
+
+        $daftarBulan = collect(range(1, 12))->mapWithKeys(fn (int $nomor) => [$nomor => AbsensiExcel::namaBulan($nomor)]);
+        $daftarTahun = collect(range(now()->year - 2, now()->year + 1));
+
+        return view('portal.walikelas.rekap', [
+            'kelas' => $kelas,
+            'rekapRows' => $rekapRows,
+            'bulan' => $bulan->month,
+            'tahun' => $bulan->year,
+            'periode' => $bulan->format('Y-m'),
+            'daftarBulan' => $daftarBulan,
+            'daftarTahun' => $daftarTahun,
+        ]);
     }
 
-    public function status()
+    public function exportRekap(Request $request)
     {
         $kelas = $this->getKelasBinaan();
+
+        if ($kelas === null) {
+            abort(403, 'Akun Anda belum dimapping ke kelas binaan.');
+        }
+
+        $bulan = AbsensiExcel::bulanDariRequest($request);
+        $awalBulan = $bulan->copy()->startOfMonth();
+        $akhirBulan = $bulan->copy()->endOfMonth();
+
+        $siswas = Siswa::with(['presensis' => function ($q) use ($awalBulan, $akhirBulan) {
+            $q->whereBetween('tgl_presensi', [$awalBulan->toDateString(), $akhirBulan->toDateString()]);
+        }])->where('kelas', $kelas)->orderBy('nama_lengkap')->get();
+
+        $blocks = AbsensiExcel::bangunBlok(collect([
+            ['kelas' => $kelas, 'siswas' => $siswas],
+        ]), $bulan);
+
+        $html = view('portal.shared.export_absensi', [
+            'blocks' => $blocks,
+            'judulBulan' => AbsensiExcel::judulBulan($bulan),
+            'tahunPelajaran' => AbsensiExcel::tahunPelajaran($bulan),
+            'judul' => 'Daftar Hadir Siswa Kelas '.$kelas.' '.$bulan->format('Y-m'),
+        ])->render();
+
+        return response($html, 200, [
+            'Content-Type' => 'application/vnd.ms-excel',
+            'Content-Disposition' => 'attachment; filename="daftar-hadir-'.str_replace(' ', '-', strtolower($kelas)).'-'.$bulan->format('Y-m').'.xls"',
+        ]);
+    }
+
+    public function status(Request $request)
+    {
+        $kelas = $this->getKelasBinaan();
+        $periodeAktif = $this->periodeAktif($request);
 
         if ($kelas === null) {
             return response()->json([
                 'kelas' => null,
                 'totalSiswa' => 0,
                 'hadirHariIni' => 0,
+                'terlambatHariIni' => 0,
+                'dispenHariIni' => 0,
+                'izinHariIni' => 0,
+                'sakitHariIni' => 0,
                 'alpaHariIni' => 0,
                 'izinPending' => 0,
+                'periode' => $periodeAktif,
+                'label_periode' => $this->labelPeriode($periodeAktif),
+                'grafik' => [],
                 'siswas' => [],
                 'pengajuans' => [],
             ]);
         }
 
-        $siswas = Siswa::where('kelas', $kelas)->get();
+        [$awalPeriode, $akhirPeriode] = $this->rentangPeriode($periodeAktif);
+
+        $siswas = Siswa::where('kelas', $kelas)->aktif()->get();
         $siswaIds = $siswas->pluck('id');
 
         $presensiHariIni = Presensi::whereIn('siswa_id', $siswaIds)
             ->whereDate('tgl_presensi', now()->toDateString())
             ->get();
 
-        $hadirHariIni = $presensiHariIni->where('status', Presensi::STATUS_HADIR)->count();
-        $alpaHariIni = $presensiHariIni->where('status', Presensi::STATUS_ALPA)->count();
+        $presensiPeriode = Presensi::whereIn('siswa_id', $siswaIds)
+            ->whereBetween('tgl_presensi', [$awalPeriode->toDateString(), $akhirPeriode->toDateString()])
+            ->get();
+
+        $hadirHariIni = $presensiPeriode->where('status', Presensi::STATUS_HADIR)->count() + $presensiPeriode->where('status', Presensi::STATUS_PULANG_CEPAT)->count();
+        $terlambatHariIni = $presensiPeriode->where('status', Presensi::STATUS_TERLAMBAT)->count();
+        $dispenHariIni = $presensiPeriode->where('status', Presensi::STATUS_DISPEN)->count();
+        $izinHariIni = $presensiPeriode->where('status', Presensi::STATUS_IZIN)->count();
+        $sakitHariIni = $presensiPeriode->where('status', Presensi::STATUS_SAKIT)->count();
+        $alpaHariIni = $presensiPeriode->where('status', Presensi::STATUS_ALPA)->count();
+        $grafik = $this->grafikHarian($presensiPeriode, $awalPeriode, $akhirPeriode);
 
         $izinPending = PengajuanIzin::whereIn('siswa_id', $siswaIds)
             ->whereIn('jenis_izin', ['izin', 'sakit'])
@@ -142,6 +252,7 @@ class WaliKelasController extends Controller
 
         $siswasPayload = $siswas->map(function (Siswa $siswa) use ($presensiBySiswa) {
             $presensi = $presensiBySiswa->get($siswa->id)?->first();
+            $persentase = $this->persentaseKehadiran($siswa);
 
             return [
                 'id' => $siswa->id,
@@ -152,6 +263,8 @@ class WaliKelasController extends Controller
                 'status' => $presensi?->status,
                 'jam_masuk' => $presensi?->jam_masuk,
                 'jam_pulang' => $presensi?->jam_pulang,
+                'persentase' => $persentase === null ? null : number_format($persentase, 1).'%',
+                'detail_url' => route('walikelas.siswa.detail', $siswa->id),
             ];
         })->values()->all();
 
@@ -180,10 +293,161 @@ class WaliKelasController extends Controller
             'kelas' => $kelas,
             'totalSiswa' => $siswas->count(),
             'hadirHariIni' => $hadirHariIni,
+            'terlambatHariIni' => $terlambatHariIni,
+            'dispenHariIni' => $dispenHariIni,
+            'izinHariIni' => $izinHariIni,
+            'sakitHariIni' => $sakitHariIni,
             'alpaHariIni' => $alpaHariIni,
             'izinPending' => $izinPending,
+            'periode' => $periodeAktif,
+            'label_periode' => $this->labelPeriode($periodeAktif),
+            'grafik' => $grafik,
             'siswas' => $siswasPayload,
             'pengajuans' => $pengajuansPayload,
         ]);
+    }
+
+    public function detailSiswa($id)
+    {
+        $kelas = $this->getKelasBinaan();
+        $siswa = Siswa::findOrFail($id);
+
+        if ($kelas === null || $siswa->kelas !== $kelas) {
+            abort(403, 'Siswa ini bukan dari kelas binaan Anda.');
+        }
+
+        if ($siswa->status_siswa !== Siswa::STATUS_AKTIF) {
+            abort(403, 'Siswa ini bukan siswa aktif.');
+        }
+
+        $awalBulan = now()->copy()->startOfMonth();
+
+        $statistik = Presensi::where('siswa_id', $siswa->id)
+            ->whereBetween('tgl_presensi', [$awalBulan->toDateString(), now()->toDateString()])
+            ->get()
+            ->countBy('status');
+
+        $presensis = Presensi::where('siswa_id', $siswa->id)
+            ->latest('tgl_presensi')
+            ->take(20)
+            ->get();
+
+        $persentase = $this->persentaseKehadiran($siswa);
+
+        return view('portal.walikelas.detail_siswa', compact('siswa', 'kelas', 'statistik', 'presensis', 'persentase'));
+    }
+
+    private function persentaseKehadiran(Siswa $siswa): ?float
+    {
+        $sekarang = now();
+        $awal = $sekarang->copy()->startOfMonth();
+
+        if ($siswa->created_at) {
+            $awal = $awal->max($siswa->created_at->copy()->startOfDay());
+        }
+
+        if ($awal->greaterThan($sekarang)) {
+            return null;
+        }
+
+        $hariSekolah = 0;
+
+        for ($tanggal = $awal->copy(); $tanggal->lte($sekarang); $tanggal->addDay()) {
+            if (! Presensi::jadwalPresensi($tanggal)['libur']) {
+                $hariSekolah++;
+            }
+        }
+
+        if ($hariSekolah === 0) {
+            return null;
+        }
+
+        $hadir = Presensi::where('siswa_id', $siswa->id)
+            ->whereBetween('tgl_presensi', [$awal->toDateString(), $sekarang->toDateString()])
+            ->whereIn('status', [Presensi::STATUS_HADIR, Presensi::STATUS_TERLAMBAT, Presensi::STATUS_PULANG_CEPAT])
+            ->count();
+
+        return round($hadir / $hariSekolah * 100, 1);
+    }
+
+    private function persentaseKehadiranBulan(Siswa $siswa, Carbon $bulan): ?float
+    {
+        $awal = $bulan->copy()->startOfMonth();
+        $akhir = $bulan->copy()->endOfMonth()->min(now());
+
+        if ($siswa->created_at) {
+            $awal = $awal->max($siswa->created_at->copy()->startOfDay());
+        }
+
+        if ($awal->greaterThan($akhir)) {
+            return null;
+        }
+
+        $hariSekolah = 0;
+
+        for ($tanggal = $awal->copy(); $tanggal->lte($akhir); $tanggal->addDay()) {
+            if (! Presensi::jadwalPresensi($tanggal)['libur']) {
+                $hariSekolah++;
+            }
+        }
+
+        if ($hariSekolah === 0) {
+            return null;
+        }
+
+        $hadir = $siswa->presensis->whereIn('status', [Presensi::STATUS_HADIR, Presensi::STATUS_TERLAMBAT, Presensi::STATUS_PULANG_CEPAT])->count();
+
+        return round($hadir / $hariSekolah * 100, 1);
+    }
+
+    private function periodeAktif(Request $request): string
+    {
+        $periode = $request->query('periode', 'bulan');
+
+        return in_array($periode, ['minggu', 'bulan', 'semester'], true) ? $periode : 'bulan';
+    }
+
+    private function labelPeriode(string $periode): string
+    {
+        return match ($periode) {
+            'minggu' => 'Minggu Ini',
+            'semester' => 'Semester Ini',
+            default => 'Bulan Ini',
+        };
+    }
+
+    private function rentangPeriode(string $periode): array
+    {
+        $sekarang = now();
+
+        return match ($periode) {
+            'minggu' => [$sekarang->copy()->startOfWeek(), $sekarang->copy()->endOfWeek()],
+            'semester' => $sekarang->month >= 7
+                ? [$sekarang->copy()->setMonth(7)->startOfMonth(), $sekarang->copy()->setMonth(12)->endOfMonth()]
+                : [$sekarang->copy()->setMonth(1)->startOfMonth(), $sekarang->copy()->setMonth(6)->endOfMonth()],
+            default => [$sekarang->copy()->startOfMonth(), $sekarang->copy()->endOfMonth()],
+        };
+    }
+
+    private function grafikHarian($presensiPeriode, Carbon $awal, Carbon $akhir): array
+    {
+        $perTanggal = $presensiPeriode->groupBy(fn (Presensi $presensi) => Carbon::parse($presensi->tgl_presensi)->toDateString());
+
+        $grafik = [];
+
+        for ($tanggal = $awal->copy(); $tanggal->lte($akhir); $tanggal->addDay()) {
+            $kunci = $tanggal->toDateString();
+            $hariIni = $perTanggal->get($kunci, collect());
+
+            $grafik[] = [
+                'tanggal' => $kunci,
+                'label' => $tanggal->format('d/m'),
+                'hadir' => $hariIni->whereIn('status', [Presensi::STATUS_HADIR, Presensi::STATUS_PULANG_CEPAT])->count(),
+                'terlambat' => $hariIni->where('status', Presensi::STATUS_TERLAMBAT)->count(),
+                'alpa' => $hariIni->where('status', Presensi::STATUS_ALPA)->count(),
+            ];
+        }
+
+        return $grafik;
     }
 }

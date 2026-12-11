@@ -33,7 +33,6 @@
                 <a href="{{ route('operator.mapping.wali') }}" class="nav-link {{ request()->routeIs('operator.mapping.wali*') ? 'active' : '' }}"><i class="fa-solid fa-user-tie"></i> Mapping Wali Kelas</a>
                 <a href="{{ route('operator.jadwal') }}" class="nav-link {{ request()->routeIs('operator.jadwal*') ? 'active' : '' }}"><i class="fa-solid fa-calendar-days"></i> Jadwal Presensi</a>
                 <a href="{{ route('operator.libur') }}" class="nav-link {{ request()->routeIs('operator.libur*') ? 'active' : '' }}"><i class="fa-solid fa-umbrella-beach"></i> Hari Libur</a>
-                <a href="{{ route('operator.audit') }}" class="nav-link {{ request()->routeIs('operator.audit*') ? 'active' : '' }}"><i class="fa-solid fa-clipboard-list"></i> Audit Log</a>
             </div>
         </div>
 

@@ -29,6 +29,14 @@
                 <a href="{{ route('gurumapel.dashboard') }}" class="nav-link {{ request()->routeIs('gurumapel.dashboard') ? 'active' : '' }}"><i class="fa-solid fa-house"></i> Dashboard</a>
                 <a href="{{ route('gurumapel.kbm') }}" class="nav-link {{ request()->routeIs('gurumapel.kbm*') ? 'active' : '' }}"><i class="fa-solid fa-chalkboard-user"></i> Verifikasi Fisik KBM</a>
             </div>
+            <div class="mt-4">
+                <div class="text-white-50 small fw-bold mb-2">KELAS DIAJAR</div>
+                @forelse(Auth::user()->mappingGuru->pluck('nama_kelas') as $kelasSidebar)
+                    <a href="{{ route('gurumapel.kbm', ['kelas' => $kelasSidebar]) }}" class="nav-link {{ request('kelas') === $kelasSidebar ? 'active' : '' }}"><i class="fa-solid fa-users"></i> {{ $kelasSidebar }}</a>
+                @empty
+                    <div class="text-white-50 small">Belum ada kelas</div>
+                @endforelse
+            </div>
         </div>
 
         <div>

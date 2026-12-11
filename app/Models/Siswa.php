@@ -9,6 +9,12 @@ class Siswa extends Model
 {
     use HasFactory;
 
+    public const STATUS_AKTIF = 'aktif';
+
+    public const STATUS_LULUS = 'lulus';
+
+    public const STATUS_MUTASI = 'mutasi';
+
     protected $table = 'siswas';
 
     protected $fillable = [
@@ -20,11 +26,17 @@ class Siswa extends Model
         'no_hp',
         'alamat',
         'foto',
+        'status_siswa',
     ];
 
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function scopeAktif($query)
+    {
+        return $query->where('status_siswa', self::STATUS_AKTIF);
     }
 
     public function presensis()

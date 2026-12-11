@@ -10,8 +10,8 @@
             <label class="form-label small fw-semibold text-muted">Pilih Jenis Pengajuan:</label>
             <select name="jenis_izin" class="form-select form-select-sm" required>
                 <option value="dispen">Dispensasi (Lomba / Kegiatan)</option>
-                <option value="sakit">Sakit</option>
-                <option value="izin">Izin Pribadi</option>
+                <option value="sakit">Sakit/Medis</option>
+                <option value="izin">Izin Keluar</option>
             </select>
         </div>
         <div class="mb-2">
@@ -27,10 +27,10 @@
             <textarea name="alasan" class="form-control form-control-sm" rows="2" placeholder="Tuliskan keterangan secara detail..." required></textarea>
         </div>
         <div class="mb-3">
-            <label class="form-label small fw-semibold text-muted">Bukti Dokumen <span class="text-muted fw-normal">(opsional, maks 2 MB)</span></label>
+            <label class="form-label small fw-semibold text-muted">Bukti Dokumen <span class="text-muted fw-normal">(opsional, JPG/JPEG/PNG/WEBP/PDF maks 2 MB)</span></label>
             <input type="file" name="bukti_dokumen" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf">
         </div>
-        <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold py-2 rounded-pill" style="background-color: #1b3167;">Kirim Form Pengajuan</button>
+        <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold py-2 rounded-pill" style="background-color: #1b3167;">Kirim Form Pengajuan Izin</button>
     </form>
 </div>
 

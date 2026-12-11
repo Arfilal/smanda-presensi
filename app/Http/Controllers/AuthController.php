@@ -25,22 +25,33 @@ class AuthController extends Controller
             $request->session()->regenerate();
             $user = Auth::user();
 
-            // Redirect berdasarkan role masing-masing portal
-            switch ($user->role) {
-                case 'operator':
-                    return redirect()->route('operator.dashboard');
-                case 'kesiswaan':
-                    return redirect()->route('kesiswaan.dashboard');
-                case 'wali_kelas':
-                    return redirect()->route('walikelas.dashboard');
-                case 'guru_mapel':
-                    return redirect()->route('gurumapel.dashboard');
-                case 'siswa':
-                    return redirect()->route('siswa.dashboard');
-                default:
-                    Auth::logout();
-                    return redirect()->route('login')->withErrors(['email' => 'Role akun tidak dikenali.']);
+            if ($user->status_akun === 'pensiun_mutasi') {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return redirect()->route('login')->withErrors([
+                    'email' => 'Akun Anda berstatus pensiun/mutasi dan tidak dapat digunakan untuk login.',
+                ])->onlyInput('email');
             }
+
+            $prioritasRedirect = [
+                'operator' => 'operator.dashboard',
+                'kesiswaan' => 'kesiswaan.dashboard',
+                'wali_kelas' => 'walikelas.dashboard',
+                'guru_mapel' => 'gurumapel.dashboard',
+                'siswa' => 'siswa.dashboard',
+            ];
+
+            foreach ($prioritasRedirect as $role => $routeName) {
+                if ($user->hasRole($role)) {
+                    return redirect()->route($routeName);
+                }
+            }
+
+            Auth::logout();
+
+            return redirect()->route('login')->withErrors(['email' => 'Role akun tidak dikenali.']);
         }
 
         return back()->withErrors([

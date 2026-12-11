@@ -70,16 +70,6 @@ class AuditLogTest extends TestCase
         ]);
     }
 
-    public function test_operator_dapat_melihat_halaman_audit(): void
-    {
-        $operator = $this->buatUser('operator');
-        AuditLog::catat('izin.approval', null, ['contoh' => 'nilai']);
-
-        $this->actingAs($operator)->get(route('operator.audit'))
-            ->assertOk()
-            ->assertSee('izin.approval');
-    }
-
     private function buatUser(string $role): User
     {
         return User::create([

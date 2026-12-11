@@ -40,20 +40,100 @@
                             <th>NAMA PENDIDIK / GURU</th>
                             <th>EMAIL</th>
                             <th>KELAS</th>
+                            <th class="text-end">AKSI</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        @foreach($mappings as $m)
+                    <tbody id="mappingGuruTableBody">
+                        @forelse($mappings as $m)
                         <tr>
                             <td><strong>{{ $m->user->name ?? '-' }}</strong></td>
                             <td>{{ $m->user->email ?? '-' }}</td>
                             <td><span class="badge bg-primary bg-opacity-15 text-primary px-2 py-1">{{ $m->nama_kelas }}</span></td>
+                            <td class="text-end">
+                                <form action="{{ route('operator.mapping.guru.destroy', $m->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Putus relasi guru mapel ini?');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-outline-danger px-3">Putus</button>
+                                </form>
+                            </td>
                         </tr>
-                        @endforeach
+                        @empty
+                        <tr>
+                            <td colspan="4" class="text-center text-muted py-3">Belum ada relasi guru mapel.</td>
+                        </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
 </div>
+
+<script>
+(function () {
+    const statusUrl = @json(route('operator.status'));
+    const csrfToken = @json(csrf_token());
+    const mappingGuruTableBody = document.getElementById('mappingGuruTableBody');
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, function (char) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char];
+        });
+    }
+
+    function renderMappingRow(m) {
+        return '<tr>' +
+            '<td><strong>' + escapeHtml(m.user_name) + '</strong></td>' +
+            '<td>' + escapeHtml(m.user_email) + '</td>' +
+            '<td><span class="badge bg-primary bg-opacity-15 text-primary px-2 py-1">' + escapeHtml(m.nama_kelas) + '</span></td>' +
+            '<td class="text-end"><form action="' + m.delete_url + '" method="POST" class="d-inline" onsubmit="return confirm(\'Putus relasi guru mapel ini?\');"><input type="hidden" name="_token" value="' + csrfToken + '"><input type="hidden" name="_method" value="DELETE"><button type="submit" class="btn btn-sm btn-outline-danger px-3">Putus</button></form></td>' +
+            '</tr>';
+    }
+
+    function renderMappingRows(mappings) {
+        if (!mappings || mappings.length === 0) {
+            return '<tr><td colspan="4" class="text-center text-muted py-3">Belum ada relasi guru mapel.</td></tr>';
+        }
+
+        return mappings.map(renderMappingRow).join('');
+    }
+
+    async function muatStatus() {
+        try {
+            const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+            if (!res.ok) return;
+
+            const data = await res.json();
+
+            if (mappingGuruTableBody) { mappingGuruTableBody.innerHTML = renderMappingRows(data.mappingsGuru); }
+        } catch (e) {
+            return;
+        }
+    }
+
+    let timer = null;
+
+    function mulai() {
+        if (timer !== null) return;
+        muatStatus();
+        timer = setInterval(muatStatus, 30000);
+    }
+
+    function hentikan() {
+        if (timer === null) return;
+        clearInterval(timer);
+        timer = null;
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+            hentikan();
+        } else {
+            mulai();
+        }
+    });
+
+    mulai();
+})();
+</script>
 @endsection

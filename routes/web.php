@@ -110,6 +110,9 @@ Route::middleware(['auth'])->group(function () {
 
             Route::post('/verifikasi-kbm/store', [GuruMapelController::class, 'storeVerifikasiKbm'])
                 ->name('kbm.store');
+
+            Route::get('/status', [GuruMapelController::class, 'status'])
+                ->name('status');
         });
 
     // ==================================================
@@ -142,8 +145,14 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/rekap', [WaliKelasController::class, 'rekapKelas'])
                 ->name('rekap');
 
+            Route::get('/rekap/export', [WaliKelasController::class, 'exportRekap'])
+                ->name('rekap.export');
+
             Route::get('/status', [WaliKelasController::class, 'status'])
                 ->name('status');
+
+            Route::get('/siswa/{id}', [WaliKelasController::class, 'detailSiswa'])
+                ->name('siswa.detail');
         });
 
     // ==================================================
@@ -178,6 +187,12 @@ Route::middleware(['auth'])->group(function () {
 
             Route::get('/status', [KesiswaanController::class, 'status'])
                 ->name('status');
+
+            Route::get('/rekap', [KesiswaanController::class, 'rekap'])
+                ->name('rekap');
+
+            Route::get('/rekap/export', [KesiswaanController::class, 'exportRekap'])
+                ->name('rekap.export');
         });
 
     // ==================================================
@@ -203,12 +218,27 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/users', [OperatorController::class, 'storeUser'])
                 ->name('users.store');
 
+            Route::get('/users/{id}/edit', [OperatorController::class, 'editUser'])
+                ->name('users.edit');
+
+            Route::put('/users/{id}', [OperatorController::class, 'updateUser'])
+                ->name('users.update');
+
             // ==================================================
             // 2. DATA SISWA
             // ==================================================
 
             Route::get('/siswa', [OperatorController::class, 'siswa'])
                 ->name('siswa');
+
+            Route::post('/siswa/naik-kelas', [OperatorController::class, 'naikKelasMassal'])
+                ->name('siswa.naikKelas');
+
+            Route::post('/siswa/luluskan', [OperatorController::class, 'luluskanMassal'])
+                ->name('siswa.luluskan');
+
+            Route::post('/siswa/mutasi', [OperatorController::class, 'mutasiSiswa'])
+                ->name('siswa.mutasi');
 
             // ==================================================
             // 3. MAPPING GURU
@@ -220,6 +250,9 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/mapping-guru', [OperatorController::class, 'storeMappingGuru'])
                 ->name('mapping.guru.store');
 
+            Route::delete('/mapping-guru/{id}', [OperatorController::class, 'destroyMappingGuru'])
+                ->name('mapping.guru.destroy');
+
             // ==================================================
             // 4. MAPPING WALI KELAS
             // ==================================================
@@ -229,6 +262,9 @@ Route::middleware(['auth'])->group(function () {
 
             Route::post('/mapping-wali', [OperatorController::class, 'storeMappingWali'])
                 ->name('mapping.wali.store');
+
+            Route::delete('/mapping-wali/{id}', [OperatorController::class, 'destroyMappingWali'])
+                ->name('mapping.wali.destroy');
 
             // ==================================================
             // 5. JADWAL
@@ -250,11 +286,10 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/hari-libur', [OperatorController::class, 'storeHariLibur'])
                 ->name('libur.store');
 
-            // ==================================================
-            // AUDIT LOG
-            // ==================================================
+            Route::delete('/hari-libur/{id}', [OperatorController::class, 'destroyLibur'])
+                ->name('libur.destroy');
 
-            Route::get('/audit-log', [OperatorController::class, 'auditLog'])
-                ->name('audit');
+            Route::get('/status', [OperatorController::class, 'status'])
+                ->name('status');
         });
 });

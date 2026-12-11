@@ -88,6 +88,12 @@
     </div>
 </div>
 
+<div class="mb-3">
+    <a href="{{ route('siswa.riwayat') }}" class="btn btn-outline-primary w-100 py-2 fw-semibold" style="font-size: 13px;">
+        <i class="fa-solid fa-clock-rotate-left me-1"></i> Lihat Semua Histori Absensi
+    </a>
+</div>
+
 <!-- Tombol Aksi Cepat -->
 <div class="row g-2">
     <div class="col-6">

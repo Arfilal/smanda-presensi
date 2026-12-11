@@ -11,6 +11,7 @@ use App\Models\Siswa;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 class DummyDataSeeder extends Seeder
 {
@@ -150,7 +151,7 @@ class DummyDataSeeder extends Seeder
             foreach ($data['pengajuan'] as $pengajuan) {
                 [$jenis, $tanggal, $alasan] = $pengajuan;
 
-                PengajuanIzin::updateOrCreate(
+                $record = PengajuanIzin::updateOrCreate(
                     ['siswa_id' => $siswa->id, 'tgl_mulai' => $tanggal, 'jenis_izin' => $jenis],
                     [
                         'tgl_pengajuan' => $tanggal,
@@ -159,7 +160,43 @@ class DummyDataSeeder extends Seeder
                         'status_approval' => $pengajuan[3] ?? 'Disetujui',
                     ],
                 );
+
+                if (in_array($jenis, ['sakit', 'izin', 'dispen'], true)) {
+                    $path = 'uploads/bukti-izin/dummy-bukti-'.$siswa->id.'-'.$tanggal.'-'.$jenis.'.png';
+                    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=', true);
+
+                    if ($png !== false && ! Storage::disk('public')->exists($path)) {
+                        Storage::disk('public')->put($path, $png);
+                    }
+
+                    if ($record->bukti_dokumen !== $path) {
+                        $record->update(['bukti_dokumen' => $path]);
+                    }
+                }
             }
+        }
+
+        $presensiHariIni = [
+            'andi@smanda.com' => ['hadir', '06:30:00', null],
+            'bunga@smanda.com' => ['terlambat', '07:30:00', null],
+            'citra@smanda.com' => ['izin', null, null],
+            'dimas@smanda.com' => ['hadir', '06:45:00', '15:50:00'],
+            'eka@smanda.com' => ['sakit', null, null],
+        ];
+
+        foreach ($presensiHariIni as $email => [$statusHariIni, $masukHariIni, $pulangHariIni]) {
+            $siswaHariIni = Siswa::whereHas('user', function ($q) use ($email) {
+                $q->where('email', $email);
+            })->first();
+
+            if (! $siswaHariIni) {
+                continue;
+            }
+
+            Presensi::updateOrCreate(
+                ['siswa_id' => $siswaHariIni->id, 'tgl_presensi' => now()->toDateString()],
+                ['status' => $statusHariIni, 'jam_masuk' => $masukHariIni, 'jam_pulang' => $pulangHariIni],
+            );
         }
 
         $akunStaff = [
@@ -189,6 +226,7 @@ class DummyDataSeeder extends Seeder
         $akunGuru = [
             ['email' => 'gurumapel1@smanda.com', 'name' => 'Guru Mapel Demo 1', 'kelas' => ['X MIPA 1', 'X MIPA 2']],
             ['email' => 'gurumapel2@smanda.com', 'name' => 'Guru Mapel Demo 2', 'kelas' => ['X MIPA 1']],
+            ['email' => 'ahmadfauzi@smanda.com', 'name' => 'Ahmad Fauzi, S.T', 'kelas' => ['X MIPA 1', 'X MIPA 2']],
         ];
 
         $guruUsers = [];
@@ -221,6 +259,10 @@ class DummyDataSeeder extends Seeder
             ['gurumapel1@smanda.com', 'X MIPA 2', 'Eka Putri', 'hadir'],
             ['gurumapel2@smanda.com', 'X MIPA 1', 'Andi Pratama', 'hadir'],
             ['gurumapel2@smanda.com', 'X MIPA 1', 'Bunga Lestari', 'bolos'],
+            ['ahmadfauzi@smanda.com', 'X MIPA 1', 'Andi Pratama', 'hadir'],
+            ['ahmadfauzi@smanda.com', 'X MIPA 1', 'Bunga Lestari', 'bolos'],
+            ['ahmadfauzi@smanda.com', 'X MIPA 2', 'Dimas Saputra', 'hadir'],
+            ['ahmadfauzi@smanda.com', 'X MIPA 2', 'Eka Putri', 'hadir'],
         ];
 
         foreach ($rekapKbm as [$email, $kelas, $namaSiswa, $statusFisik]) {

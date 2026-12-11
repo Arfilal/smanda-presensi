@@ -1,140 +1,89 @@
 @extends('layouts.walikelas')
 @section('title', 'Rekap Absen Kelas Binaan')
 @section('content')
-<div class="mb-4">
-    <h3 class="fw-bold text-dark">Rekap Absen Kelas Binaan</h3>
-    <p class="text-muted small">Laporan status kehadiran real-time harian untuk seluruh siswa di kelas <span class="fw-bold text-primary">{{ $kelas }}</span>.</p>
+<style>
+    @media print {
+        .sidebar, .no-print { display: none !important; }
+        .main-content { margin-left: 0 !important; }
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-start mb-4">
+    <div>
+        <h3 class="fw-bold text-dark">Rekap Absen Kelas Binaan</h3>
+        <p class="text-muted small mb-0">Rekapitulasi kehadiran kelas <span class="fw-bold text-primary">{{ $kelas ?? '-' }}</span> periode {{ $periode }}.</p>
+    </div>
+    <div class="d-flex gap-2 no-print">
+        <a href="{{ route('walikelas.rekap.export', ['periode' => $periode]) }}" class="btn btn-success fw-semibold px-3">
+            <i class="fa-solid fa-file-excel me-1"></i> Unduh Excel
+        </a>
+        <button type="button" class="btn btn-success fw-semibold px-3" onclick="window.print()">
+            <i class="fa-solid fa-print me-1"></i> Cetak Laporan
+        </button>
+    </div>
 </div>
 
+<form action="{{ route('walikelas.rekap') }}" method="GET" class="card card-stat p-3 bg-white mb-4 no-print">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold text-muted mb-1" for="filterBulan">Pilih Bulan</label>
+            <select name="bulan" id="filterBulan" class="form-select form-select-sm" required>
+                @foreach ($daftarBulan as $nomor => $namaBulan)
+                    <option value="{{ $nomor }}" {{ $bulan === $nomor ? 'selected' : '' }}>{{ $namaBulan }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold text-muted mb-1" for="filterTahun">Pilih Tahun</label>
+            <select name="tahun" id="filterTahun" class="form-select form-select-sm" required>
+                @foreach ($daftarTahun as $tahunOpsi)
+                    <option value="{{ $tahunOpsi }}" {{ $tahun === $tahunOpsi ? 'selected' : '' }}>{{ $tahunOpsi }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-md-4">
+            <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold py-2" style="background-color: #1b3167;">Terapkan Filter</button>
+        </div>
+    </div>
+</form>
+
 <div class="card card-stat p-4 bg-white">
-    <h5 class="fw-bold mb-3">Tabel Kehadiran Hari Ini</h5>
+    <h5 class="fw-bold mb-3">Rekapitulasi Kehadiran — {{ $periode }}</h5>
     <div class="table-responsive">
         <table class="table align-middle">
             <thead class="table-light small text-muted">
                 <tr>
                     <th>NAMA SISWA</th>
                     <th>NISN</th>
-                    <th>JAM MASUK</th>
-                    <th>JAM PULANG</th>
-                    <th>STATUS KEHADIRAN</th>
+                    <th>HADIR</th>
+                    <th>TERLAMBAT</th>
+                    <th>DISPEN</th>
+                    <th>IZIN</th>
+                    <th>SAKIT</th>
+                    <th>ALPA</th>
+                    <th>% KEHADIRAN</th>
                 </tr>
             </thead>
-            <tbody id="rekapTableBody">
-                @forelse($siswas as $s)
-                @php $presensiHariIni = $s->presensis->first(); @endphp
+            <tbody>
+                @forelse($rekapRows as $row)
                 <tr>
-                    <td><strong>{{ $s->nama_lengkap }}</strong></td>
-                    <td>{{ $s->nisn }}</td>
-                    <td>{{ $presensiHariIni->jam_masuk ?? '-' }}</td>
-                    <td>{{ $presensiHariIni->jam_pulang ?? '-' }}</td>
-                    <td>
-                        @if($presensiHariIni)
-                            @if($presensiHariIni->status == 'hadir')
-                                <span class="badge bg-success px-2 py-1">Hadir</span>
-                            @elseif($presensiHariIni->status == 'terlambat')
-                                <span class="badge bg-warning text-dark px-2 py-1">Terlambat</span>
-                            @elseif($presensiHariIni->status == 'pulang_cepat')
-                                <span class="badge bg-secondary px-2 py-1">Pulang Cepat</span>
-                            @else
-                                <span class="badge bg-danger px-2 py-1">{{ ucfirst($presensiHariIni->status) }}</span>
-                            @endif
-                        @else
-                            <span class="badge bg-secondary px-2 py-1">Belum Absen / Alpa</span>
-                        @endif
-                    </td>
+                    <td><strong>{{ $row['siswa']->nama_lengkap }}</strong></td>
+                    <td>{{ $row['siswa']->nisn }}</td>
+                    <td>{{ $row['hadir'] }}</td>
+                    <td>{{ $row['terlambat'] }}</td>
+                    <td>{{ $row['dispen'] }}</td>
+                    <td>{{ $row['izin'] }}</td>
+                    <td>{{ $row['sakit'] }}</td>
+                    <td>{{ $row['alpa'] }}</td>
+                    <td><span class="badge bg-primary bg-opacity-15 text-primary px-2 py-1">{{ $row['persentase'] }}</span></td>
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="5" class="text-center text-muted py-3">Belum ada data siswa.</td>
+                    <td colspan="9" class="text-center text-muted py-3">Belum ada data siswa.</td>
                 </tr>
                 @endforelse
             </tbody>
         </table>
     </div>
 </div>
-
-<script>
-(function () {
-    const statusUrl = @json(route('walikelas.status'));
-    const rekapTableBody = document.getElementById('rekapTableBody');
-
-    function escapeHtml(value) {
-        return String(value ?? '').replace(/[&<>"']/g, function (char) {
-            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char];
-        });
-    }
-
-    function renderStatusCell(s) {
-        if (!s || !s.status) {
-            return '<span class="badge bg-secondary px-2 py-1">Belum Absen / Alpa</span>';
-        }
-        if (s.status === 'hadir') {
-            return '<span class="badge bg-success px-2 py-1">Hadir</span>';
-        }
-        if (s.status === 'terlambat') {
-            return '<span class="badge bg-warning text-dark px-2 py-1">Terlambat</span>';
-        }
-        if (s.status === 'pulang_cepat') {
-            return '<span class="badge bg-secondary px-2 py-1">Pulang Cepat</span>';
-        }
-
-        return '<span class="badge bg-danger px-2 py-1">' + escapeHtml(s.status.charAt(0).toUpperCase() + s.status.slice(1)) + '</span>';
-    }
-
-    function renderRekapRow(s) {
-        return '<tr>' +
-            '<td><strong>' + escapeHtml(s.nama_lengkap) + '</strong></td>' +
-            '<td>' + escapeHtml(s.nisn) + '</td>' +
-            '<td>' + escapeHtml(s.jam_masuk ?? '-') + '</td>' +
-            '<td>' + escapeHtml(s.jam_pulang ?? '-') + '</td>' +
-            '<td>' + renderStatusCell(s) + '</td>' +
-            '</tr>';
-    }
-
-    function renderRekapRows(siswas) {
-        if (!siswas || siswas.length === 0) {
-            return '<tr><td colspan="5" class="text-center text-muted py-3">Belum ada data siswa.</td></tr>';
-        }
-
-        return siswas.map(renderRekapRow).join('');
-    }
-
-    async function muatStatus() {
-        try {
-            const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
-            if (!res.ok) return;
-
-            const data = await res.json();
-
-            if (rekapTableBody) { rekapTableBody.innerHTML = renderRekapRows(data.siswas); }
-        } catch (e) {
-            return;
-        }
-    }
-
-    let timer = null;
-
-    function mulai() {
-        if (timer !== null) return;
-        muatStatus();
-        timer = setInterval(muatStatus, 30000);
-    }
-
-    function hentikan() {
-        if (timer === null) return;
-        clearInterval(timer);
-        timer = null;
-    }
-
-    document.addEventListener('visibilitychange', function () {
-        if (document.hidden) {
-            hentikan();
-        } else {
-            mulai();
-        }
-    });
-
-    mulai();
-})();
-</script>
 @endsection

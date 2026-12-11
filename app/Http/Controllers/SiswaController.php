@@ -92,6 +92,10 @@ class SiswaController extends Controller
             return back()->with('error', 'Siswa tidak ditemukan.');
         }
 
+        if ($siswa->status_siswa !== Siswa::STATUS_AKTIF) {
+            return back()->with('error', 'Akun siswa tidak aktif, presensi tidak tersedia.');
+        }
+
         $validated = $request->validate([
             'lokasi_lat' => 'required|numeric|between:-90,90',
             'lokasi_long' => 'required|numeric|between:-180,180',
@@ -234,7 +238,14 @@ class SiswaController extends Controller
                 ->get();
         }
 
-        return view('portal.siswa.riwayat', compact('siswa', 'riwayats', 'periode'));
+        $statistik = [
+            'tepatWaktu' => $riwayats->where('status', Presensi::STATUS_HADIR)->count(),
+            'telat' => $riwayats->where('status', Presensi::STATUS_TERLAMBAT)->count(),
+            'izinSakit' => $riwayats->whereIn('status', [Presensi::STATUS_IZIN, Presensi::STATUS_SAKIT])->count(),
+            'alpa' => $riwayats->where('status', Presensi::STATUS_ALPA)->count(),
+        ];
+
+        return view('portal.siswa.riwayat', compact('siswa', 'riwayats', 'periode', 'statistik'));
     }
 
     public function izinForm()
@@ -253,6 +264,10 @@ class SiswaController extends Controller
         $siswa = $this->getDataSiswa();
         if (! $siswa) {
             return back()->with('error', 'Siswa tidak ditemukan.');
+        }
+
+        if ($siswa->status_siswa !== Siswa::STATUS_AKTIF) {
+            return back()->with('error', 'Akun siswa tidak aktif, pengajuan tidak tersedia.');
         }
 
         $validated = $request->validate([

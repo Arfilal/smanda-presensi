@@ -120,7 +120,7 @@
             <div>
                 <form action="{{ route('logout') }}" method="POST">
                     @csrf
-                    <button type="submit" class="btn btn-danger btn-sm w-100 fw-semibold rounded-pill py-2" style="background-color: #ff4d4d; border:none; font-size: 12px;">Logout Akun</button>
+                    <button type="submit" class="btn btn-danger btn-sm w-100 fw-semibold rounded-pill py-2" style="background-color: #ff4d4d; border:none; font-size: 12px;">Keluar dari Akun Sistem</button>
                 </form>
             </div>
         </div>

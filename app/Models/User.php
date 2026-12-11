@@ -17,6 +17,7 @@ class User extends Authenticatable
         'email',
         'password',
         'role',
+        'status_akun',
     ];
 
     protected $hidden = [
@@ -40,5 +41,32 @@ class User extends Authenticatable
     public function mappingWaliKelas()
     {
         return $this->hasMany(MappingWaliKelas::class, 'user_id');
+    }
+
+    public function userRoles()
+    {
+        return $this->hasMany(UserRole::class, 'user_id');
+    }
+
+    public function hasRole(string $role): bool
+    {
+        if ($this->role === $role) {
+            return true;
+        }
+
+        if ($this->relationLoaded('userRoles')) {
+            return $this->userRoles->contains('role', $role);
+        }
+
+        return $this->userRoles()->where('role', $role)->exists();
+    }
+
+    public function daftarRole(): array
+    {
+        $dariPivot = $this->relationLoaded('userRoles')
+            ? $this->userRoles->pluck('role')->all()
+            : $this->userRoles()->pluck('role')->all();
+
+        return array_values(array_unique(array_merge([$this->role], $dariPivot)));
     }
 }
